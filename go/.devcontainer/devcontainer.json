@@ -13,8 +13,7 @@
 				"eamodio.gitlens",
 				"mohsen1.prettify-json",
 				"shardulm94.trailing-spaces",
-				"redhat.vscode-yaml",
-				"ms-vscode.makefile-tools"
+				"redhat.vscode-yaml"
 			]
 		}
 	},
