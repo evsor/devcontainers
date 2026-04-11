@@ -20,7 +20,7 @@ python/
   .devcontainer/
     devcontainer.json           # Self-contained; references published image by tag
 .github/workflows/
-  _build-push.yml               # Reusable workflow (called by language workflows)
+  build-push.yml               # Reusable workflow (called by language workflows)
   base.yml                      # Publishes base image on base-* tags
   go.yml                        # Publishes go image on go-* tags
   python.yml                    # Publishes python image on python-* tags
