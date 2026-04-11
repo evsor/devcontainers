@@ -1,0 +1,17 @@
+name: Publish python image
+
+on:
+  push:
+    tags:
+      - 'python-*'
+    paths:
+      - 'python/**'
+
+jobs:
+  publish:
+    uses: ./.github/workflows/build-push.yml
+    with:
+      context_path: python
+      image_tag: ${{ vars.DOCKERHUB_USERNAME }}/${{ vars.REGISTRY }}:${{ github.ref_name }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}

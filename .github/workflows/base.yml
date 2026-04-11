@@ -1,0 +1,17 @@
+name: Publish base image
+
+on:
+  push:
+    tags:
+      - 'base-*'
+    paths:
+      - 'base/**'
+
+jobs:
+  publish:
+    uses: ./.github/workflows/_build-push.yml
+    with:
+      context_path: base
+      image_tag: ${{ vars.DOCKERHUB_USERNAME }}/${{ vars.REGISTRY }}:${{ github.ref_name }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
