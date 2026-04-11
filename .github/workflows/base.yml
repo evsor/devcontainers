@@ -9,7 +9,7 @@ on:
 
 jobs:
   publish:
-    uses: ./.github/workflows/_build-push.yml
+    uses: ./.github/workflows/build-push.yml
     with:
       context_path: base
       image_tag: ${{ vars.DOCKERHUB_USERNAME }}/${{ vars.REGISTRY }}:${{ github.ref_name }}
