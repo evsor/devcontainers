@@ -1,4 +1,4 @@
-ARG BASE_IMAGE=evsoroka/devcontainers:base-1.0.0
+ARG BASE_IMAGE=devcontainers/base
 ARG GO_VERSION=1.26.2
 ARG DEBIAN_VERSION=trixie
 

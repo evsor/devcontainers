@@ -1,21 +1,21 @@
 {
-	"name": "Go",
-	"image": "evsoroka/devcontainers:go-2.0.0",
-	"mounts": [
-		"source=${localEnv:HOME}${localEnv:USERPROFILE}/.ssh,target=${localEnv:HOME}${localEnv:USERPROFILE}/.ssh,readonly,type=bind"
-	],
-	"customizations": {
-		"vscode": {
-			"extensions": [
-				"golang.Go",
-				"fabiospampinato.vscode-diff",
-				"streetsidesoftware.code-spell-checker",
-				"eamodio.gitlens",
-				"mohsen1.prettify-json",
-				"shardulm94.trailing-spaces",
-				"redhat.vscode-yaml"
-			]
-		}
-	},
-	"postCreateCommand": "echo \"source /usr/share/bash-completion/completions/git\" >> ~/.bashrc"
+  "name": "Go",
+  "image": "devcontainers/go",
+  "mounts": [
+    "source=${localEnv:HOME}${localEnv:USERPROFILE}/.ssh,target=${localEnv:HOME}${localEnv:USERPROFILE}/.ssh,readonly,type=bind"
+  ],
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "fabiospampinato.vscode-diff",
+        "streetsidesoftware.code-spell-checker",
+        "eamodio.gitlens",
+        "mohsen1.prettify-json",
+        "shardulm94.trailing-spaces",
+        "redhat.vscode-yaml",
+        "golang.Go"
+      ]
+    }
+  },
+  "postCreateCommand": "echo \"source /usr/share/bash-completion/completions/git\" >> ~/.bashrc"
 }

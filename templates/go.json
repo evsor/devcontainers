@@ -1,0 +1,11 @@
+{
+  "name": "Go",
+  "image": "devcontainers/go",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "golang.Go"
+      ]
+    }
+  }
+}
