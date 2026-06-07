@@ -1,0 +1,10 @@
+# Allowed hosts
+# Entries can be hostnames (resolved via DNS) or CIDR ranges (added directly)
+
+# Anthropic
+160.79.104.0/23
+
+# VS Code
+marketplace.visualstudio.com
+vscode.blob.core.windows.net
+update.code.visualstudio.com
