@@ -3,12 +3,22 @@
   "build": {
     "dockerfile": "../base/Dockerfile",
     "args": {
-      "TZ": "${localEnv:TZ:America/Los_Angeles}",
+      "TZ": "${localEnv:TZ:America/Los_Angeles}"
     }
   },
   "runArgs": [
+    "--cap-drop=ALL",
     "--cap-add=NET_ADMIN",
-    "--cap-add=NET_RAW"
+    "--cap-add=NET_RAW",
+    "--cap-add=SETUID",
+    "--cap-add=SETGID",
+    "--security-opt=apparmor:docker-default",
+    "--pids-limit=256",
+    "--tmpfs=/tmp:rw,noexec,nosuid,size=512m",
+    "--tmpfs=/var/tmp:rw,noexec,nosuid,size=128m",
+    "--tmpfs=/dev/shm:rw,noexec,nosuid,size=64m",
+    "--sysctl=net.ipv6.conf.all.disable_ipv6=1",
+    "--sysctl=net.ipv6.conf.default.disable_ipv6=1"
   ],
   "customizations": {
     "vscode": {
@@ -17,12 +27,34 @@
         "dbaeumer.vscode-eslint",
         "esbenp.prettier-vscode",
         "eamodio.gitlens"
-      ]
+      ],
+      "settings": {
+        "task.autoDetect": "off",
+        "task.problemMatchers.autoDetect": "off",
+        "telemetry.telemetryLevel": "off"
+      }
+    }
+  },
+  "remoteEnv": {
+    "VSCODE_IPC_HOOK_CLI": "",
+    "VSCODE_GIT_IPC_HANDLE": "",
+    "GIT_ASKPASS": "",
+    "REMOTE_CONTAINERS_IPC": "",
+    "BROWSER": "",
+    "SSH_AUTH_SOCK": "",
+    "GIT_SSH_COMMAND": "false",
+    "GIT_CONFIG_COUNT": "1",
+    "GIT_CONFIG_KEY_0": "credential.helper",
+    "GIT_CONFIG_VALUE_0": ""
+  },
+  "portsAttributes": {
+    "*": {
+      "onAutoForward": "ignore"
     }
   },
   "mounts": [
     "source=claude-code-bashhistory-${devcontainerId},target=/commandhistory,type=volume"
   ],
-  "postStartCommand": "sudo /usr/local/bin/init-firewall.sh",
+  "postStartCommand": "sudo /usr/local/bin/init-firewall.sh && /usr/local/bin/ipc-socket-cleanup.sh",
   "waitFor": "postStartCommand"
 }
