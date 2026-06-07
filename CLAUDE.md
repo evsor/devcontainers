@@ -6,11 +6,19 @@ This repo provides Docker images for VS Code Dev Containers. Each subdirectory (
 
 Images are built and tagged locally with `make`. The `devcontainer.json` files are **generated from templates** and are then **copied into consuming repositories** — they are standalone and carry no runtime dependency on this repo.
 
+The root-level `.devcontainer/` is the **Claude Code Sandbox** — a hardened environment for running Claude Code autonomously. It is not a template; it is used directly within this repository.
+
 ## Structure
 
 ```
+.devcontainer/
+  devcontainer.json             # Claude Code Sandbox — hardened, used directly in this repo
 base/
   Dockerfile                    # Shared foundation: debian-slim, non-root user, common tools
+  init-firewall.sh              # iptables/ipset allowlist firewall, run at container start
+  harden-shell.sh               # Clears VS Code IPC escape vectors in every shell context
+  ipc-socket-cleanup.sh         # Background loop that deletes VS Code IPC socket files
+  allowed-hosts                 # Hostname/CIDR allowlist loaded by init-firewall.sh
 go/
   Dockerfile                    # FROM base, adds Go runtime + gopls
   .devcontainer/
@@ -63,9 +71,9 @@ This overwrites `<lang>/.devcontainer/devcontainer.json`. Commit the generated f
 
 Build args: `DEBIAN_VERSION` (default: `trixie`), `USERNAME` (default: `user`, UID/GID 1000)
 
-Installed: `git`, `make`, `sudo`, `ca-certificates`, `openssh-client`, `bash-completion`, `jq`, `curl`, `fzf`, `vim`, `aggregate`, `dnsutils`, `iptables`, `ipset`, `iproute2`
+Installed: `git`, `procps`, `sudo`, `ca-certificates`, `openssh-client`, `bash-completion`, `jq`, `curl`, `fzf`, `vim`, `aggregate`, `dnsutils`, `iptables`, `ipset`, `iproute2`
 
-Non-root user `user` has passwordless sudo. Includes firewall init script and GitHub IP allowlist baked in at build time. All language images extend this.
+Non-root user `user` with sudo scoped to `/usr/local/bin/init-firewall.sh` only. Includes firewall script, shell hardening script, IPC socket cleanup script, and GitHub IP allowlist baked in at build time. All language images extend this.
 
 ## Go Container
 
@@ -84,6 +92,75 @@ Go is copied from the official `golang` image into the base. Adds `gopls` via ap
 Build arg: `BASE_IMAGE` (default: `devcontainers/base`)
 
 Installs `python3`, `python3-venv`, `python-is-python3` via apt. Adds `uv` (copied from `ghcr.io/astral-sh/uv`) for package and project management. Use `uv python install <version>` inside the container for other Python versions.
+
+## Claude Code Sandbox
+
+The root `.devcontainer/devcontainer.json` defines a hardened environment for running Claude Code. The goal is to limit the blast radius of a compromised or misbehaving agent without blocking legitimate development tasks (git, web access to allowed hosts, filesystem changes tracked by git).
+
+### Security layers
+
+**Firewall** (`base/init-firewall.sh`, via `postStartCommand`):
+- DROP policy is set at script start — before any rule flush — so there is no open window during setup
+- IPv6 disabled via `--sysctl` at container start and via ip6tables rules
+- Outbound TCP allowed only on port 443 to an explicit IP allowlist
+- Allowlist: Anthropic API CIDR (`160.79.104.0/23`), VS Code marketplace hosts, GitHub IPs
+- GitHub IPs fetched from the GitHub API and baked into the image at build time
+- Port 22 (SSH) blocked outbound — git must use HTTPS
+
+**Capabilities** (`runArgs`):
+- `--cap-drop=ALL` — all Linux capabilities removed from the bounding set
+- Re-added: `NET_ADMIN`, `NET_RAW` (required for iptables), `SETUID`, `SETGID` (required for sudo)
+- `--security-opt=apparmor:docker-default`
+
+**Process and filesystem limits** (`runArgs`):
+- `--pids-limit=256` — limits total process count, preventing fork bombs
+- `/tmp`, `/var/tmp`, `/dev/shm` mounted as `tmpfs` with `noexec,nosuid` — prevents executing binaries downloaded to temp directories
+
+**VS Code IPC hardening** (`remoteEnv`, `base/harden-shell.sh`, `base/ipc-socket-cleanup.sh`):
+
+VS Code injects environment variables into the container that provide direct IPC bridges back to the host (`VSCODE_IPC_HOOK_CLI` for command execution, `VSCODE_GIT_IPC_HANDLE` for credential access, etc.). Three layers are needed because VS Code re-injects these at multiple startup phases:
+
+- Layer 1 — `remoteEnv`: sets the variables to empty at attach time
+- Layer 2 — `harden-shell.sh`: unsets them again at shell startup, sourced before the interactive guard in `.bashrc` (interactive shells) and via `BASH_ENV` (non-interactive agent shells)
+- Layer 3 — `ipc-socket-cleanup.sh`: deletes the socket files on disk at 30-second intervals for 5 minutes post-start, covering sockets VS Code creates 60+ seconds after attachment
+
+**Credential isolation** (`remoteEnv`, `base/harden-shell.sh`, `base/Dockerfile`):
+- `SSH_AUTH_SOCK` cleared — host SSH agent not forwarded
+- `GIT_SSH_COMMAND=false` — SSH-based git operations fail immediately
+- `GIT_CONFIG_COUNT=1`, `GIT_CONFIG_KEY_0=credential.helper`, `GIT_CONFIG_VALUE_0=` — git env-var config has the highest priority and resets the credential helper list to empty; this wins over VS Code's credential helper injected into `~/.gitconfig` at attach time
+- Baked `~/.gitconfig` with `credential.helper=` as defense-in-depth
+
+**VS Code settings** (`customizations.vscode.settings`):
+- `task.autoDetect: off` — suppresses auto-running of workspace tasks (a documented code execution vector)
+- `telemetry.telemetryLevel: off`
+
+### Trade-offs
+
+**`SETUID`/`SETGID` in the bounding set**: sudo requires these to call `setgid(0)`. Having them in the bounding set means any setuid binary in the image could potentially be used for privilege escalation. Risk is low given the minimal package set, but non-zero.
+
+**No `--security-opt no-new-privileges`**: This flag prevents setuid binaries from gaining privileges and would eliminate the above risk, but it makes sudo non-functional. The alternative is running the firewall from a root entrypoint before VS Code attaches (requires architectural change this setup avoids).
+
+**Container-start to postStartCommand window**: The firewall is activated by `postStartCommand`, not at container creation. Outbound traffic is unrestricted for the few seconds between container start and script completion. The window inside the script itself is eliminated (DROP policy set before flushing), but the startup window is inherent to the postStartCommand approach.
+
+**GitHub IP staleness**: GitHub IPs are baked at build time. New IPs added by GitHub between rebuilds will be blocked; retired IPs will remain in the allowlist until the next rebuild.
+
+**IPC cleanup is time-bounded**: The socket deletion loop runs for 5 minutes. Env var clearing (Layers 1 and 2) is permanent for the container lifetime, but socket files created after the loop ends persist.
+
+**Sudo available**: The agent can invoke `sudo /usr/local/bin/init-firewall.sh` at any time, resetting the firewall. The script is root-owned and not writable by the user, so the agent cannot alter the allowlist this way — but it could reset firewall state at a chosen moment.
+
+### Known bypass vectors
+
+**DNS tunneling**: Outbound UDP 53 is allowed for hostname resolution. An agent can encode and exfiltrate data via DNS queries to a nameserver it controls.
+
+**Allowed hosts as data channels**: GitHub (allowed for git) and Anthropic's CIDR (allowed for the Claude API) are reachable. An agent can push to GitHub repositories, create gists or issues, or use the Anthropic API itself to relay data out.
+
+**Anthropic CIDR breadth**: `160.79.104.0/23` covers 512 addresses. The agent can reach any of them, not only the Claude API endpoint.
+
+**Workspace file access**: The agent has full read/write access to all files in the mounted workspace, including secrets stored there (`.env` files, tokens). These can be read and exfiltrated through the allowed network channels.
+
+**IPC sockets after cleanup window**: After 5 minutes, VS Code IPC socket files that VS Code creates later persist on disk. If the IPC env vars are re-injected into new shell processes beyond what the shell hardening clears, those channels could reopen.
+
+**Kernel escape**: A kernel container-escape exploit would bypass all userspace hardening. `--cap-drop=ALL` and AppArmor reduce the attack surface but cannot prevent a sufficiently sophisticated kernel exploit.
 
 ## Conventions
 
