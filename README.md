@@ -83,7 +83,6 @@ Applied at container start via `postStartCommand` running as root (via sudo).
 #### Process and filesystem limits (`runArgs`)
 
 - `--pids-limit=256` caps the total process count, preventing fork bombs.
-- `/tmp`, `/var/tmp`, and `/dev/shm` are mounted as `tmpfs` with `noexec,nosuid`. Binaries downloaded or written to these directories cannot be executed, and SUID bits on files there have no effect.
 
 #### VS Code IPC hardening
 
