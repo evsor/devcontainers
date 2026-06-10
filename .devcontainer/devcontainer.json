@@ -14,9 +14,6 @@
     "--cap-add=SETGID",
     "--security-opt=apparmor:docker-default",
     "--pids-limit=256",
-    "--tmpfs=/tmp:rw,noexec,nosuid,size=512m",
-    "--tmpfs=/var/tmp:rw,noexec,nosuid,size=128m",
-    "--tmpfs=/dev/shm:rw,noexec,nosuid,size=64m",
     "--sysctl=net.ipv6.conf.all.disable_ipv6=1",
     "--sysctl=net.ipv6.conf.default.disable_ipv6=1"
   ],
